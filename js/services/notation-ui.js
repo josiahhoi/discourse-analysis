@@ -224,11 +224,11 @@
     }
   }
 
-  /** Copy the ?profile= link for the typed name (or the active custom profile). */
+  /** Copy the ?profile= link for the typed name, else the active profile
+   *  (built-ins included: their links need nothing published). */
   async function copyShareLink() {
     const typed = document.getElementById('cloudProfileName')?.value.trim();
-    const active = DA_PROFILES.getActive();
-    const name = typed || (active.builtin ? '' : active.name);
+    const name = typed || DA_PROFILES.getActive().name;
     if (!name) return DA_UI.showStatus('Enter the published profile name to share.', 'error');
     const link = DA_PROFILES.shareLink(name);
     try {

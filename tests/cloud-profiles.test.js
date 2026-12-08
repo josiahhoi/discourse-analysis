@@ -191,3 +191,36 @@ test('no ?profile= param: nothing happens', async () => {
   assert.deepEqual(replaced, []);
   assert.deepEqual(statuses, []);
 });
+
+// ── Built-in presets by name / link ─────────────────────────────────────────
+
+test('a ?profile= link to a built-in (gurtner) loads the preset with no cloud call', async () => {
+  const { sb, replaced, statuses, loc } = linkSetup('https://example.org/?profile=gurtner');
+  sb.db.collection = () => { throw new Error('cloud must not be touched for a built-in'); };
+  const loaded = await sb.DA_PROFILES.loadFromUrl(loc);
+  assert.equal(loaded.id, 'gurtner');
+  assert.equal(sb.DA_PROFILES.getActive().id, 'gurtner');
+  // Persisted like any Load, so it stays the active profile after a reload.
+  assert.equal(JSON.parse(sb.localStorage.getItem('da_active_profile')).id, 'gurtner');
+  assert.deepEqual(replaced, ['https://example.org/']);
+  assert.equal(statuses.at(-1).kind, 'success');
+});
+
+test('loading a built-in by name works offline and ignores case/spacing', async () => {
+  const { sb } = linkSetup();
+  sb.db = null; sb.window.db = null;
+  assert.equal((await sb.DA_PROFILES.loadFromCloud('  BibleArc ')).id, 'biblearc');
+});
+
+test('shareLink for a built-in uses its id', () => {
+  const { sb } = linkSetup();
+  const web = new URL('https://josiahhoi.github.io/discourse-analysis/');
+  assert.equal(sb.DA_PROFILES.shareLink('Gurtner', web),
+    'https://josiahhoi.github.io/discourse-analysis/?profile=gurtner');
+});
+
+test('publishing under a built-in name is refused (it could never be loaded)', async () => {
+  const { sb } = linkSetup();
+  await assert.rejects(sb.DA_PROFILES.publishToCloud(profile('Gurtner'), 'pw'), /built-in profile name/);
+  assert.equal(Object.keys(sb.db._store).length, 0);
+});

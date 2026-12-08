@@ -440,6 +440,9 @@
     if (!password) throw new Error('A password is required to publish.');
     const key = nameKey(profile && profile.name);
     if (!key) throw new Error('Enter a profile name first.');
+    // Built-in names resolve to the built-in (see loadFromCloud), so a cloud
+    // copy under one could never be loaded by name or link — refuse it.
+    if (builtins()[key]) throw new Error(`"${profile.name}" is a built-in profile name. Pick another name.`);
 
     const saltedHash = await sha256Hex(`${key}:${password}`);
     const legacyHash = await sha256Hex(password); // pre-salt scheme
@@ -460,18 +463,25 @@
     });
   }
 
-  /** Load a profile by name and make it active. Returns the profile, or null. */
+  /**
+   * Load a profile by name and make it active. Returns the profile, or null.
+   * Built-in names (Gurtner, BibleArc, …) resolve to the built-in itself, with
+   * no network needed — so "gurtner" works in Settings → Load and as a
+   * ?profile= link, and a cloud upload can't shadow a built-in.
+   */
   async function loadFromCloud(name) {
-    if (!window.db) throw new Error('Cloud is not available.');
     const key = nameKey(name);
     if (!key) throw new Error('Enter a profile name.');
+    if (builtins()[key]) return setActive(builtins()[key]);
+    if (!window.db) throw new Error('Cloud is not available.');
     const snap = await db.collection('profiles').doc(key).get();
     if (!snap.exists) return null;
     return setActive(fromCloud(snap.data()));
   }
 
   /**
-   * A link that loads the named cloud profile when opened (?profile=<key>).
+   * A link that loads the named profile — cloud or built-in — when opened
+   * (?profile=<key>).
    * Points at this page when it's served over http(s) — the live site, or
    * localhost while developing — and at the public web build otherwise (the
    * desktop app runs from file://, which nobody else can open).
@@ -486,8 +496,8 @@
   }
 
   /**
-   * Startup: if the page was opened with ?profile=<name>, load that cloud
-   * profile and make it active — exactly like Settings → Load, so it stays
+   * Startup: if the page was opened with ?profile=<name>, load that profile
+   * (built-in or cloud) and make it active — exactly like Settings → Load, so it stays
    * the active profile afterwards. The parameter is then removed from the
    * address bar, so a later manual profile switch isn't undone by a refresh
    * or a bookmark; reopening the original link picks up the latest version.
